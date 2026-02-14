@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Restaurant Article Generator</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+<div class="container">
+
+    <!-- Header -->
+    <header>
+        <h1>Restaurant Article Generator</h1>
+        <p class="subtitle">Enter a restaurant name and title — get a professional article published to WordPress.</p>
+    </header>
+
+    <!-- Form -->
+    <form id="articleForm">
+
+        <!-- Step 1: Article Info -->
+        <section class="card">
+            <h2><span class="step">1</span> Article Details</h2>
+            <div class="field">
+                <label for="restaurant_name">Restaurant Name</label>
+                <input type="text" id="restaurant_name" placeholder="e.g. Cryin' Coyote Barbecue" required>
+            </div>
+            <div class="field">
+                <label for="article_title">Article Title</label>
+                <input type="text" id="article_title" placeholder="e.g. The BBQ Ribs At This Arizona Restaurant Are So Good..." required>
+            </div>
+        </section>
+
+        <!-- Step 2: AI Key -->
+        <section class="card">
+            <h2><span class="step">2</span> Claude AI API Key</h2>
+            <p class="hint">Get yours at <a href="https://console.anthropic.com/" target="_blank">console.anthropic.com</a></p>
+            <div class="field">
+                <label for="claude_api_key">API Key</label>
+                <input type="password" id="claude_api_key" placeholder="sk-ant-..." required>
+            </div>
+        </section>
+
+        <!-- Step 3: WordPress (Optional) -->
+        <section class="card">
+            <h2><span class="step">3</span> WordPress Publishing <span class="optional">(Optional)</span></h2>
+            <p class="hint">Leave blank to only generate the article without publishing.</p>
+            <div class="field">
+                <label for="wp_url">WordPress Site URL</label>
+                <input type="url" id="wp_url" placeholder="https://yoursite.com">
+            </div>
+            <div class="field">
+                <label for="wp_username">Username</label>
+                <input type="text" id="wp_username" placeholder="Your WordPress username">
+            </div>
+            <div class="field">
+                <label for="wp_app_password">Application Password</label>
+                <input type="password" id="wp_app_password" placeholder="xxxx xxxx xxxx xxxx xxxx xxxx">
+                <p class="hint">Generate one in WordPress: Users → Profile → Application Passwords</p>
+            </div>
+        </section>
+
+        <!-- Actions -->
+        <div class="actions">
+            <button type="submit" id="generateBtn" class="btn btn-primary">
+                <span class="btn-text">Generate Article</span>
+                <span class="btn-loading" style="display:none;">
+                    <span class="spinner"></span> Working...
+                </span>
+            </button>
+            <label class="checkbox-label">
+                <input type="checkbox" id="publishCheckbox"> Also publish to WordPress
+            </label>
+        </div>
+
+    </form>
+
+    <!-- Status Messages -->
+    <div id="statusMessage" class="status" style="display:none;"></div>
+
+    <!-- Result -->
+    <section id="resultSection" class="card result-card" style="display:none;">
+        <h2>Generated Article</h2>
+        <div id="publishInfo" class="publish-info" style="display:none;"></div>
+        <div class="result-tabs">
+            <button class="tab active" data-tab="preview">Preview</button>
+            <button class="tab" data-tab="html">HTML Code</button>
+        </div>
+        <div id="previewPane" class="result-content"></div>
+        <div id="htmlPane" class="result-content" style="display:none;">
+            <button class="btn btn-small copy-btn" onclick="copyHTML()">Copy HTML</button>
+            <pre><code id="htmlCode"></code></pre>
+        </div>
+    </section>
+
+</div>
+
+<script>
+    // Tab switching
+    document.querySelectorAll('.tab').forEach(tab => {
+        tab.addEventListener('click', () => {
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            tab.classList.add('active');
+            const target = tab.dataset.tab;
+            document.getElementById('previewPane').style.display = target === 'preview' ? 'block' : 'none';
+            document.getElementById('htmlPane').style.display = target === 'html' ? 'block' : 'none';
+        });
+    });
+
+    // Form submit
+    document.getElementById('articleForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+
+        const btn = document.getElementById('generateBtn');
+        const btnText = btn.querySelector('.btn-text');
+        const btnLoading = btn.querySelector('.btn-loading');
+        const status = document.getElementById('statusMessage');
+        const result = document.getElementById('resultSection');
+
+        // Show loading state
+        btn.disabled = true;
+        btnText.style.display = 'none';
+        btnLoading.style.display = 'inline-flex';
+        result.style.display = 'none';
+        status.style.display = 'block';
+        status.className = 'status info';
+        status.textContent = 'Researching restaurant and generating article... This may take 30-60 seconds.';
+
+        const publish = document.getElementById('publishCheckbox').checked;
+
+        try {
+            const response = await fetch('/generate', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    restaurant_name: document.getElementById('restaurant_name').value,
+                    article_title: document.getElementById('article_title').value,
+                    claude_api_key: document.getElementById('claude_api_key').value,
+                    wp_url: document.getElementById('wp_url').value,
+                    wp_username: document.getElementById('wp_username').value,
+                    wp_app_password: document.getElementById('wp_app_password').value,
+                    publish: publish
+                })
+            });
+
+            const data = await response.json();
+
+            if (data.error && !data.article) {
+                status.className = 'status error';
+                status.textContent = data.error;
+                return;
+            }
+
+            // Show article
+            if (data.article) {
+                document.getElementById('previewPane').innerHTML = data.article;
+                document.getElementById('htmlCode').textContent = data.article;
+                result.style.display = 'block';
+
+                // Reset to preview tab
+                document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+                document.querySelector('[data-tab="preview"]').classList.add('active');
+                document.getElementById('previewPane').style.display = 'block';
+                document.getElementById('htmlPane').style.display = 'none';
+            }
+
+            // Show publish info
+            const publishInfo = document.getElementById('publishInfo');
+            if (data.published) {
+                publishInfo.style.display = 'block';
+                publishInfo.innerHTML = `Published successfully! <a href="${data.published.url}" target="_blank">View your article →</a>`;
+                status.className = 'status success';
+                status.textContent = 'Article generated and published to WordPress!';
+            } else if (data.error) {
+                status.className = 'status error';
+                status.textContent = data.error;
+                publishInfo.style.display = 'none';
+            } else {
+                status.className = 'status success';
+                status.textContent = 'Article generated successfully!';
+                publishInfo.style.display = 'none';
+            }
+
+        } catch (err) {
+            status.className = 'status error';
+            status.textContent = 'Something went wrong: ' + err.message;
+        } finally {
+            btn.disabled = false;
+            btnText.style.display = 'inline';
+            btnLoading.style.display = 'none';
+        }
+    });
+
+    // Copy HTML to clipboard
+    function copyHTML() {
+        const html = document.getElementById('htmlCode').textContent;
+        navigator.clipboard.writeText(html).then(() => {
+            const btn = document.querySelector('.copy-btn');
+            btn.textContent = 'Copied!';
+            setTimeout(() => btn.textContent = 'Copy HTML', 2000);
+        });
+    }
+</script>
+
+</body>
+</html>
